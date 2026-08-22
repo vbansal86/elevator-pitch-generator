@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Elevator Pitch Generator</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🎤 Elevator Pitch Generator</h1>
+            <p>Transform your presentation into polished 30-second pitches for different audiences.</p>
+        </header>
+
+        <main>
+            <section class="upload-section">
+                <div class="upload-box">
+                    <input type="file" id="pdfFile" accept=".pdf" />
+                    <label for="pdfFile" class="file-label">
+                        <span>Choose PDF File</span>
+                    </label>
+                    <div id="uploadStatus"></div>
+                </div>
+                <p class="upload-hint">Make sure your .env file has OPENAI_API_KEY set</p>
+            </section>
+
+            <section id="audienceSection" class="audience-section" style="display: none;">
+                <div class="audience-box">
+                    <p class="uploaded-file">📄 <span id="uploadedFileName"></span></p>
+                    <h3>Select Audiences</h3>
+                    <div class="audience-checkboxes">
+                        <label class="checkbox-label">
+                            <input type="checkbox" name="audience" value="investor" checked>
+                            <span class="checkbox-text">
+                                <strong>Investor</strong>
+                                <em>Market opportunity, growth potential, competitive advantage</em>
+                            </span>
+                        </label>
+                        <label class="checkbox-label">
+                            <input type="checkbox" name="audience" value="customer" checked>
+                            <span class="checkbox-text">
+                                <strong>Customer</strong>
+                                <em>Problem solved, benefits, value proposition</em>
+                            </span>
+                        </label>
+                        <label class="checkbox-label">
+                            <input type="checkbox" name="audience" value="executive" checked>
+                            <span class="checkbox-text">
+                                <strong>Executive</strong>
+                                <em>Strategic fit, business impact, ROI</em>
+                            </span>
+                        </label>
+                    </div>
+                    <button id="generateBtn" class="btn-primary">Generate Pitches</button>
+                    <button id="uploadAnotherBtn" class="btn-secondary">Upload Different PDF</button>
+                </div>
+            </section>
+
+            <section id="resultsSection" class="results-section" style="display: none;">
+                <div id="loadingState" class="loading" style="display: none;">
+                    <div class="spinner"></div>
+                    <p>Crafting your elevator pitches...</p>
+                </div>
+
+                <div id="successState" style="display: none;">
+                    <div class="results-header">
+                        <h2>🎤 Your Elevator Pitches</h2>
+                        <p class="subtitle">30-second pitches ready to deliver</p>
+                    </div>
+
+                    <div class="pitches-grid" id="pitchesContainer"></div>
+
+                    <div class="action-buttons">
+                        <button id="regenerateBtn" class="btn-primary">Regenerate Different Pitches</button>
+                        <button id="tryAnotherAudienceBtn" class="btn-secondary">Choose Different Audiences</button>
+                    </div>
+                </div>
+
+                <div id="errorState" style="display: none;">
+                    <div class="error-message">
+                        <p id="errorText"></p>
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <footer>
+            <p>Want to master your presentations? Check out <a href="https://dryrunn.com" target="_blank">dryrunn.com</a> — an AI-powered presentation practice platform</p>
+        </footer>
+    </div>
+
+    <script>
+        const pdfFile = document.getElementById('pdfFile');
+        const generateBtn = document.getElementById('generateBtn');
+        const regenerateBtn = document.getElementById('regenerateBtn');
+        const uploadAnotherBtn = document.getElementById('uploadAnotherBtn');
+        const tryAnotherAudienceBtn = document.getElementById('tryAnotherAudienceBtn');
+
+        const uploadSection = document.querySelector('.upload-section');
+        const audienceSection = document.getElementById('audienceSection');
+        const resultsSection = document.getElementById('resultsSection');
+        const loadingState = document.getElementById('loadingState');
+        const successState = document.getElementById('successState');
+        const errorState = document.getElementById('errorState');
+
+        pdfFile.addEventListener('change', async (e) => {
+            if (!pdfFile.files.length) return;
+
+            const formData = new FormData();
+            formData.append('file', pdfFile.files[0]);
+
+            const uploadStatus = document.getElementById('uploadStatus');
+            uploadStatus.innerHTML = '<p class="uploading">Uploading...</p>';
+
+            try {
+                const response = await fetch('/upload', {
+                    method: 'POST',
+                    body: formData,
+                });
+
+                const data = await response.json();
+                uploadStatus.innerHTML = '';
+
+                if (!response.ok) {
+                    showError(data.error || 'Upload failed');
+                    return;
+                }
+
+                document.getElementById('uploadedFileName').textContent = data.filename;
+                uploadSection.style.display = 'none';
+                audienceSection.style.display = 'block';
+            } catch (error) {
+                uploadStatus.innerHTML = '';
+                showError('Failed to upload file: ' + error.message);
+            }
+        });
+
+        generateBtn.addEventListener('click', async () => {
+            const checkboxes = document.querySelectorAll('input[name="audience"]:checked');
+            const selectedTypes = Array.from(checkboxes).map(cb => cb.value);
+
+            if (selectedTypes.length === 0) {
+                alert('Please select at least one audience');
+                return;
+            }
+
+            resultsSection.style.display = 'block';
+            loadingState.style.display = 'block';
+            successState.style.display = 'none';
+            errorState.style.display = 'none';
+
+            try {
+                const response = await fetch('/generate-pitches', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ types: selectedTypes }),
+                });
+
+                const data = await response.json();
+
+                loadingState.style.display = 'none';
+
+                if (!response.ok) {
+                    showError(data.error || 'Failed to generate pitches');
+                    return;
+                }
+
+                displayPitches(data.pitches);
+            } catch (error) {
+                loadingState.style.display = 'none';
+                showError('Failed to generate pitches: ' + error.message);
+            }
+        });
+
+        regenerateBtn.addEventListener('click', () => {
+            generateBtn.click();
+        });
+
+        function displayPitches(pitches) {
+            const container = document.getElementById('pitchesContainer');
+            container.innerHTML = '';
+
+            for (const [key, pitch] of Object.entries(pitches)) {
+                const pitchCard = document.createElement('div');
+                pitchCard.className = 'pitch-card';
+                pitchCard.innerHTML = `
+                    <div class="pitch-header">
+                        <h3>${pitch.label}</h3>
+                    </div>
+                    <p class="pitch-text">${escapeHtml(pitch.text)}</p>
+                    <div class="pitch-footer">
+                        <span class="word-count">${pitch.text.split(/\s+/).length} words</span>
+                        <button class="copy-btn" onclick="copyToClipboard('${key}')">Copy</button>
+                    </div>
+                    <div id="copy-status-${key}" class="copy-status"></div>
+                `;
+                container.appendChild(pitchCard);
+                window[`pitch_${key}`] = pitch.text;
+            }
+
+            successState.style.display = 'block';
+        }
+
+        function showError(message) {
+            document.getElementById('errorText').textContent = message;
+            errorState.style.display = 'block';
+            resultsSection.style.display = 'block';
+        }
+
+        uploadAnotherBtn.addEventListener('click', () => {
+            pdfFile.value = '';
+            audienceSection.style.display = 'none';
+            resultsSection.style.display = 'none';
+            uploadSection.style.display = 'block';
+            pdfFile.click();
+        });
+
+        tryAnotherAudienceBtn.addEventListener('click', () => {
+            audienceSection.style.display = 'block';
+            resultsSection.style.display = 'none';
+        });
+
+        function copyToClipboard(key) {
+            const text = window[`pitch_${key}`];
+            navigator.clipboard.writeText(text).then(() => {
+                const statusDiv = document.getElementById(`copy-status-${key}`);
+                statusDiv.innerHTML = '<span class="copy-success">Copied!</span>';
+                setTimeout(() => { statusDiv.innerHTML = ''; }, 2000);
+            }).catch(() => {
+                alert('Failed to copy');
+            });
+        }
+
+        function escapeHtml(text) {
+            const map = {
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                '"': '&quot;',
+                "'": '&#039;'
+            };
+            return text.replace(/[&<>"']/g, m => map[m]);
+        }
+    </script>
+</body>
+</html>
